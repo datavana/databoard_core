@@ -25,11 +25,11 @@ results = wf.csvToCsv(
 
 #%% Parse the triples
 
-triples = results[['llm_result']]
-triples["llm_result"] = triples["llm_result"].apply(
+triples = results[['db_result']]
+triples["db_result"] = triples["db_result"].apply(
     lambda x: json.loads(x) if pd.notna(x) else []
 )
-triples = triples.explode("llm_result", ignore_index=True)
-triples = pd.json_normalize(triples["llm_result"])
+triples = triples.explode("db_result", ignore_index=True)
+triples = pd.json_normalize(triples["db_result"])
 
 print(triples)

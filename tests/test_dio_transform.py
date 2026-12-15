@@ -7,7 +7,7 @@ from xml.etree.ElementTree import canonicalize
 from databoard_core.flows import ParseWorkflow
 
 FIXTURES = Path(__file__).parent / 'fixtures' / 'dio'
-DIO = {'rules': {'formalism': 'ebnf', 'dialect': 'dio'}}
+DIO = {'model': 'dio'}
 
 
 def readFixture(name):
@@ -22,15 +22,15 @@ def readFixture(name):
 def test_raw_inscription_gives_expected_xml():
     result = ParseWorkflow().dataToData(readFixture('test_inscription.txt'), DIO)[0]
 
-    assert result['errors'] == []
-    assert canonicalize(result['xml']) == canonicalize(readFixture('test_inscription.xml'))
+    assert result['db_status'] is None
+    assert canonicalize(result['db_result']) == canonicalize(readFixture('test_inscription.xml'))
 
 
 # Letters, spaces, terminators and binders are serialized as plain text, so the XML stays readable.
 def test_output_contains_no_letters_elements():
     result = ParseWorkflow().dataToData(readFixture('test_inscription.txt'), DIO)[0]
 
-    assert '<letters' not in result['xml']
+    assert '<letters' not in result['db_result']
 
 
 # A leading byte order mark and surrounding whitespace do not change the result,
@@ -40,8 +40,8 @@ def test_bom_and_surrounding_whitespace_are_ignored():
     text = '﻿\t\n  ' + readFixture('test_inscription.txt') + '\n\t  '
     result = ParseWorkflow().dataToData(text, DIO)[0]
 
-    assert result['errors'] == []
-    assert canonicalize(result['xml']) == canonicalize(readFixture('test_inscription.xml'))
+    assert result['db_status'] is None
+    assert canonicalize(result['db_result']) == canonicalize(readFixture('test_inscription.xml'))
 
 
 # A character the preprocessing does not cover (U+0387 GREEK ANO TELEIA, a look-alike of the middle dot)
@@ -51,10 +51,11 @@ def test_parse_error_gives_error_with_position_and_partial_tree():
     text = readFixture('test_inscription.txt').replace('∙', '·', 1)
     result = ParseWorkflow().dataToData(text, DIO)[0]
 
-    assert result['failed']
-    assert ('error', 4, 18) in [(e['level'], e['line'], e['column']) for e in result['errors']]
-    assert 'fatal' not in [e['level'] for e in result['errors']]
-    assert result['xml'] is not None
+    assert result['db_status'] is not None
+    assert 'error' in result['db_status']
+    assert 'line 4, column 18' in result['db_status']
+    assert 'fatal' not in result['db_status']
+    assert result['db_result'] is not None
 
 
 # The parser configuration is in effect in a fresh process that parses before anything else,
@@ -66,11 +67,11 @@ def test_parser_configuration_applies_in_fresh_process():
         "import json, sys\n"
         "from databoard_core.flows import ParseWorkflow\n"
         "text = open(sys.argv[1], encoding='utf-8').read().replace('\\u2219', '\\u0387', 1)\n"
-        "print(json.dumps(ParseWorkflow().dataToData(text, {'rules': {'formalism': 'ebnf', 'dialect': 'dio'}})[0]))\n"
+        "print(json.dumps(ParseWorkflow().dataToData(text, {'model': 'dio'})[0]))\n"
     )
     output = subprocess.run([sys.executable, '-c', script, str(FIXTURES / 'test_inscription.txt')],
                             capture_output=True, text=True, check=True).stdout
     result = json.loads(output.strip().splitlines()[-1])
 
-    assert 'fatal' not in [e['level'] for e in result['errors']]
-    assert result['xml'] is not None
+    assert 'fatal' not in result['db_status']
+    assert result['db_result'] is not None

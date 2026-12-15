@@ -92,11 +92,11 @@ Optional settings:
            Either set inputCol or fileCol to a string value and the other to None.
 - fileCol Name of the column in the input data containing a file name to load. Defaults to None.
           Either set inputCol or fileCol to a string value and the other to None.
-- outputCol Name of the column to store the result. Defaults to 'llm_result'.
+- outputCol Name of the column to store the result. Defaults to 'db_result'.
 - outputFolder Name of the folder where the result text should be stored or None.
                If None, no files will be generated.
                Defaults to None.
-- statusCol Name of the column to log errors. Defaults to 'llm_status'.
+- statusCol Name of the column to log errors. Defaults to 'db_status'.
 - promptFolder Folder that contains the prompt files. Defaults to 'prompts/default'.
                Set to False if you provide the prompts as text
                in the systemPrompt and userPrompt parameters.
@@ -119,21 +119,19 @@ Optional settings:
 # Parsing
 
 The `ParseWorkflow()` class parses texts that are written in a specific notation and returns XML.
-It does not use an LLM. No prompts, cache or model settings apply.
+It does not use an LLM. No prompts or cache apply; the model selects the parser.
 
 ```
-wf = ParseWorkflow(rules={'formalism': 'ebnf', 'dialect': 'dio'})
+wf = ParseWorkflow(model='dio')
 results = wf.dataToData(['text one', 'text two'])
 ```
 
 Settings:
 
-- rules: A dict with `formalism` (e.g. `ebnf`) and `dialect` (e.g. `dio`).
-  The pair selects the parser. Pass it to the constructor as above, or in the
-  call settings as `{'rules': {'formalism': 'ebnf', 'dialect': 'dio'}}`.
-  Call settings override constructor settings.
-  There are no defaults. Missing values, a non-dict `rules`, or an unknown pair
-  raise a `ValueError`.
+- model: The parser model, for example `dio`. Pass it to the constructor as above,
+  or in the call settings as `{'model': 'dio'}`. Call settings override constructor
+  settings. There is no default. A missing model, a non-string model, or an invalid
+  model name raise a `ValueError`.
 
 The input is a string or a list of strings.
 The workflow returns one result per input, in the order of the input.
@@ -148,22 +146,19 @@ Each input always runs through the transform of the dialect:
 
 Each result is a dict with the following keys:
 
-- xml: The parsed text as XML. If errors occurred, this may be a partial tree or None.
-- errors: A list of errors. Each error has the keys `level`, `code`, `line`, `column` and `message`.
-  The level is one of `notice`, `warning`, `error` or `fatal`.
-  Line and column refer to the preprocessed text.
-  Rules that remove text, for example HTML comments, shift the positions.
-- failed: True if the errors contain an `error` or `fatal` entry. Notices and warnings do not fail an input.
+- db_result: The parsed text as XML. If errors occurred, this may be a partial tree or None.
+- db_status: A summary of the failing errors (level, position and message), or None if none.
+  Notices and warnings do not fail an input.
 
 ## Available parsers
 
-The parser list maps a pair of formalism and dialect to a parser client:
+A parser model maps to a transform module named after it:
 
-| Formalism | Dialect | Description                            |
-|-----------|---------|----------------------------------------|
-| ebnf      | dio     | Die Deutschen Inschriften Online (DIO) |
+| Model | Description                            |
+|-------|----------------------------------------|
+| dio   | Die Deutschen Inschriften Online (DIO) |
 
-Use `has_parser(formalism, dialect)` from `databoard_core.clients` to check whether a pair is available.
+Use `ParserClient.hasModel(model)` from `databoard_core.clients` to check whether a model is available.
 
 ## Adding a new dialect
 
@@ -175,14 +170,9 @@ Use `has_parser(formalism, dialect)` from `databoard_core.clients` to check whet
    | `mydialect.ebnf`        | The grammar                                             |
    | `mydialectParser.py`    | The parser generated from the grammar with DHParser     |
    | `mydialectConfig.ini`   | The DHParser settings of the parser                     |
-   | `mydialectTransform.py` | The transform: preprocessing, parsing and serialization |
+   | `transform.py`          | The `Transform` class: preprocessing, parsing and serialization |
 
    Further files used by the transform go into the same folder,
    for example the preprocessing rules `dio_preprocess.csv` of the DIO dialect.
-2. Add a client class derived from `ParserClient` in `src/databoard_core/clients`.
-   Its `answer(content)` method calls the transform and returns a dict with `xml` and `errors`,
-   see `parser_dio.py` for an example.
-3. Register the client with `register_parser(formalism, dialect, clientClass)`
-   at the end of `src/databoard_core/clients/parser_registry.py`.
-4. Add fixtures in `tests/fixtures/mydialect` and test the transform through `ParseWorkflow`,see
+2. Add fixtures in `tests/fixtures/mydialect` and test the transform through `ParseWorkflow`,see
    `tests/test_dio_transform.py`.

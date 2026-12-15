@@ -4,50 +4,56 @@ from databoard_core import utils
 import databoard_core.clients as clients
 from .flows import BaseWorkflow
 
-# Error levels that make an input count as failed. Notices and warnings do not.
-FAILING_LEVELS = ('error', 'fatal')
-
 
 class ParseWorkflow(BaseWorkflow):
     """
-    Workflow to parse texts written in a Dialect and get XML
+    Workflow to parse texts written in a dialect and get XML.
 
-    In contrast to the LLM workflows, no prompts, cache or model settings apply.
+    In contrast to the LLM workflows, no prompts or cache apply; the model
+    selects the parser instead of an LLM.
 
     Getting started:
 
     wf = ParseWorkflow()
-    results = wf.dataToData(['text one', 'text two'], {'rules': {'formalism': 'ebnf', 'dialect': 'dio'}})
+    results = wf.dataToData(['text one', 'text two'], {'model': 'dio'})
     """
 
-    def __init__(self, settings={}, *, rules=None):
+    def __init__(self, settings={}, *, model=None):
         """
         Init workflow class
 
         Settings:
-        - rules: A dict containing the parser's formalism and dialect.
+        - model: The parser model (dialect), for example 'dio'.
+        - client: Optional parser client class or instance; overrides the
+                  default ParserClient.
 
         :param settings: Default settings
-        :param rules: Default parser formalism and dialect; overrides rules in settings
+        :param model: Default parser model; overrides model in settings
         """
-        if rules is not None:
-            settings = {**settings, 'rules': rules}
+        if model is not None:
+            settings = {**settings, 'model': model}
         super().__init__(settings)
 
     @staticmethod
     def parserSettings(settings):
-        """Validate and extract the parser options from rules."""
-        rules = settings.get('rules')
-        if rules is None:
-            raise ValueError("Missing option 'rules'")
-        if not isinstance(rules, dict):
-            raise ValueError("Option 'rules' must be a dict")
-        for name in ('formalism', 'dialect'):
-            if not rules.get(name):
-                raise ValueError(f"Missing option '{name}' in rules")
-            if not isinstance(rules[name], str):
-                raise ValueError(f"Option '{name}' in rules must be a string")
-        return {name: rules[name] for name in ('formalism', 'dialect')}
+        """
+        Validate and extract the parser model from the settings.
+        """
+        model = settings.get('model')
+        if model is None:
+            raise ValueError("Missing option 'model'")
+        if not isinstance(model, str):
+            raise ValueError("Option 'model' must be a string")
+        if not model.isidentifier():
+            raise ValueError(f"Invalid parser model '{model}'")
+        return model
+
+    @staticmethod
+    def hasModel(model):
+        """
+        Check whether a parser model is available.
+        """
+        return clients.ParserClient.hasModel(model)
 
     def processData(self, input, output=None, settings={}):
         """
@@ -56,14 +62,15 @@ class ParseWorkflow(BaseWorkflow):
         :param input: A data frame with a 'text' column, a string, or a list of strings
         :param output: Optional path to write the parse results as a table
         :param settings: See __init__(), overrides the default settings
-        :raises ValueError: If formalism or dialect is missing or no parser exists for the pair
+        :raises ValueError: If the model is missing or invalid
         :return: A list with one result per input in input order.
-                 Each result is a dict with the keys 'xml', 'errors' and 'failed'.
-                 'failed' is True if the errors contain an error or fatal entry.
+                 Each result is a dict with the keys 'db_result' and 'db_status',
+                 analogous to the LLM result. 'db_result' holds the XML,
+                 'db_status' a summary of the failing errors (None if none).
                  The XML may be a partial tree if errors occurred.
         """
         settings = {**self.settings, **settings}
-        parserOptions = self.parserSettings(settings)
+        model = self.parserSettings(settings)
 
         if isinstance(input, pd.DataFrame):
             if 'text' not in input.columns:
@@ -76,10 +83,7 @@ class ParseWorkflow(BaseWorkflow):
         else:
             raise ValueError("Unsupported input format")
 
-        parserClass = clients.get_parser_class(parserOptions['formalism'], parserOptions['dialect'])
-        client = parserClass()
-        client.settings.update({**settings, **parserOptions})
-
+        client = self._parserClient(settings, model)
         results = [self.buildResult(client.answer(text)) for text in texts]
 
         if output is not None:
@@ -87,13 +91,29 @@ class ParseWorkflow(BaseWorkflow):
 
         return results
 
+    def _parserClient(self, settings, model):
+        """
+        Resolve the parser client for a model.
+
+        The 'client' setting overrides the default ParserClient, so tests and
+        custom parsers can inject their own client.
+        """
+        client = settings.get('client')
+        if client is None:
+            client = clients.ParserClient(model=model)
+        elif isinstance(client, type):
+            client = client()
+            client.settings['model'] = model
+        else:
+            client.settings['model'] = model
+        return client
+
     def buildResult(self, answer):
         """
-        Add the failed flag to the answer of a parser client
+        Map the answer of a parser client to the common result shape.
 
-        :param answer: A dict with the keys 'xml' and 'errors'
-        :return: A dict with the keys 'xml', 'errors' and 'failed'
+        :param answer: A dict with the keys 'text' and 'status', see Client.answer()
+        :return: A dict with the keys 'db_result' and 'db_status', analogous to
+                 the LLM result. 'db_result' holds the XML, 'db_status' the status.
         """
-        errors = answer.get('errors') or []
-        failed = any(e.get('level') in FAILING_LEVELS for e in errors)
-        return {'xml': answer.get('xml'), 'errors': errors, 'failed': failed}
+        return {'db_result': answer.get('text'), 'db_status': answer.get('status')}

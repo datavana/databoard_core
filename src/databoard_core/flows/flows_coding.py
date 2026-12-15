@@ -126,7 +126,7 @@ class CodingWorkflow (BaseWorkflow):
                 self.multinomial = True
                 for catIndex, catRow in self.rules_df.iterrows():
                     columnName = utils.clean_name(catRow['category'])
-                    columnName = f'llm_result_{columnName}'
+                    columnName = f'db_result_{columnName}'
                     self.outputColumns.append(columnName)
 
         return {**default, **settings}

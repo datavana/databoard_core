@@ -54,23 +54,32 @@ def preprocess(text):
     for pattern, replace in RULES:
         text = pattern.sub(replace, text)
     # Remove the BOM first, otherwise whitespace after it would be kept
-    return text.lstrip('﻿').strip()
+    return text.lstrip('\ufeff').strip()
 
 
-def transform(text):
+class Transform:
     """
-    Preprocess, parse and serialize a DIO transcription
+    Wrap a generated parser into a common interface.
 
-    :param text: The raw text
-    :return: A tuple with the XML (None if parsing produced no tree) and the list of DHParser messages
+    The transform preprocesses, parses and serializes a text. Every dialect
+    provides a Transform class with the same interface, so the parser client
+    can load them uniformly.
     """
-    source = preprocess(text)
 
-    # DHParser takes a text without a line break for a file name.
-    # A line break makes sure the content is always parsed as source text, never loaded as a file.
-    if '\n' not in source:
-        source += '\n'
+    def transform(self, text):
+        """
+        Preprocess, parse and serialize a DIO transcription
 
-    tree, messages = dioParser.compile_snippet(source)
-    xml = tree.as_xml(string_tags=STRING_TAGS, inline_tags=INLINE_TAGS, indentation=2) if tree is not None else None
-    return xml, messages
+        :param text: The raw text
+        :return: A tuple with the XML (None if parsing produced no tree) and the list of DHParser messages
+        """
+        source = preprocess(text)
+
+        # DHParser takes a text without a line break for a file name.
+        # A line break makes sure the content is always parsed as source text, never loaded as a file.
+        if '\n' not in source:
+            source += '\n'
+
+        tree, messages = dioParser.compile_snippet(source)
+        xml = tree.as_xml(string_tags=STRING_TAGS, inline_tags=INLINE_TAGS, indentation=2) if tree is not None else None
+        return xml, messages
