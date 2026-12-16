@@ -176,3 +176,38 @@ Use `ParserClient.hasModel(model)` from `databoard_core.clients` to check whethe
    for example the preprocessing rules `dio_preprocess.csv` of the DIO dialect.
 2. Add fixtures in `tests/fixtures/mydialect` and test the transform through `ParseWorkflow`,see
    `tests/test_dio_transform.py`.
+
+# Image detection
+
+The `ImageWorkflow()` class runs image detection with a model such as YOLO and
+returns the detected shapes.
+
+```
+wf = ImageWorkflow()
+results = wf.dataToData(['image1.jpg', 'image2.jpg'])
+```
+
+Settings:
+
+- model: The detection model, defaults to `lucia`. It resolves to the file
+  `<model>.pt` in the model folder, for example `lucia.pt`.
+
+Each result is a dict with the following keys:
+
+- db_result: A JSON string of the detected shapes. Each shape is a dict with
+  the keys `bbox` (a `[x1, y1, x2, y2]` bounding box), `score`, `label` and
+  `polygon` (the mask polygon, or None if the model does not segment).
+- db_status: A summary of the error, or None if none.
+
+## Models
+
+Models are not part of the repository. Place a `.pt` file in
+`src/databoard_core/resources/models/` (gitignored), and override the folder
+with the `DATABOARD_MODEL_FOLDER` environment variable on the server. See
+`src/databoard_core/resources/models/README.md`.
+
+Image detection needs the optional `ultralytics` package:
+
+```
+pip install ultralytics
+```
