@@ -35,6 +35,14 @@ class LlmClient (Client):
         }
 
     def setServer(self, url, accesstoken):
+        """
+        Set the server URL and access token.
+
+        A change invalidates the cached client, so the next answer uses the
+        new credentials instead of a stale token from an earlier request.
+        """
+        if self.settings['gpt_url'] != url or self.settings['gpt_token'] != accesstoken:
+            self.client = None
         self.settings['gpt_url'] = url
         self.settings['gpt_token'] = accesstoken
 
