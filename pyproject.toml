@@ -2,7 +2,11 @@
 name = "databoard-core"
 version = "0.1.0"
 description = "Core logic for the Databoard service"
-dependencies = []
+dependencies = [
+    "numpy",
+    "onnxruntime",
+    "opencv-python-headless",
+]
 
 [build-system]
 requires = ["setuptools"]

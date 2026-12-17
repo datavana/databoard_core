@@ -190,7 +190,8 @@ results = wf.dataToData(['image1.jpg', 'image2.jpg'])
 Settings:
 
 - model: The detection model, defaults to `lucia`. It resolves to the file
-  `<model>.pt` in the model folder, for example `lucia.pt`.
+  `<model>.onnx` in the model folder, for example `lucia.onnx`.
+- names: The class names used for labeling, defaults to `['line']`.
 
 Each result is a dict with the following keys:
 
@@ -201,13 +202,13 @@ Each result is a dict with the following keys:
 
 ## Models
 
-Models are not part of the repository. Place a `.pt` file in
+Models are not part of the repository. Place an `.onnx` file in
 `src/databoard_core/resources/models/` (gitignored), and override the folder
 with the `DATABOARD_MODEL_FOLDER` environment variable on the server. See
 `src/databoard_core/resources/models/README.md`.
 
-Image detection needs the optional `ultralytics` package:
+Image detection runs with ONNX Runtime, without torch or ultralytics:
 
 ```
-pip install ultralytics
+pip install onnxruntime opencv-python-headless
 ```

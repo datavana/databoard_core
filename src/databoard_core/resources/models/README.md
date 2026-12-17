@@ -1,25 +1,37 @@
 # Models
 
-This folder holds the model files used by the image detection client
-(`ImageClient`), for example YOLO weights. The files are not part of the
-repository.
+This folder holds the ONNX model files used by the image detection client
+(`ImageClient`). The files are not part of the repository.
 
 ## Where to put a model
 
-Place a model file here, named after the model:
+Place an ONNX model file here, named after the model:
 
 ```
-resources/models/<model>.pt
+resources/models/<model>.onnx
 ```
 
 The default model is `lucia`, so the line-detection model is placed at:
 
 ```
-resources/models/lucia.pt
+resources/models/lucia.onnx
 ```
 
 The model name used in the `detect` task and in the `ImageClient` is the file
-name without the `.pt` extension, e.g. `lucia`.
+name without the `.onnx` extension, e.g. `lucia`.
+
+## Exporting a model to ONNX
+
+The model is used for inference only. Export a trained YOLO model with
+ultralytics (or another tool) to ONNX, for example:
+
+```
+yolo export model=lucia.pt format=onnx
+```
+
+Then copy the resulting `lucia.onnx` file here. The model must be exported
+with the input size and class count it will be used with; the client reads both
+from the ONNX file itself.
 
 ## On the server
 
@@ -34,19 +46,10 @@ DATABOARD_MODEL_FOLDER=/app/data/models
 The folder must be shared by every worker, because each worker loads the model
 itself.
 
-## Downloading a model
-
-Copy a trained YOLO model (`.pt` file) into this folder. For the DIO
-line-detection model, follow the training instructions in the project
-documentation and copy the resulting `.pt` file here.
-
 ## Dependencies
 
-Image detection needs the `ultralytics` package:
+Image detection runs with ONNX Runtime, without torch or ultralytics:
 
 ```
-pip install ultralytics
+pip install onnxruntime opencv-python-headless
 ```
-
-It is an optional dependency and is only imported when the image client is
-used.
