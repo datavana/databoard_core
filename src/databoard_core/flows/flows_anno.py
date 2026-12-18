@@ -25,7 +25,7 @@ class AnnoWorkflow (BaseWorkflow):
     
     :param rules: Path to a csv file containing the rulebook,
                   with the columns 'category', 'description' and 'example',
-                  see the load_rules() method for further explanation.
+                  see the loadRules() method for further explanation.
                   Alternatively, a list of dicts with the same keys.
     :param settings Default settings
     """
@@ -55,7 +55,7 @@ class AnnoWorkflow (BaseWorkflow):
         settings = {**default, **settings}
         super().__init__(settings)
 
-    def load_rules(self, input):
+    def loadRules(self, input):
         """
         Load the annotation rules from a csv or xlsx file and
         convert it to a format for prompting.
@@ -107,7 +107,7 @@ class AnnoWorkflow (BaseWorkflow):
 
         rules = settings.get('rules', None)
         if rules is not None:
-            self.rules = self.load_rules(rules)
+            self.rules = self.loadRules(rules)
         else:
             self.rules = None
 

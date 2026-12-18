@@ -6,9 +6,7 @@ class ParserClient(Client):
     """
     A parser client turns a text written in one dialect into XML.
 
-    The 'model' setting selects the dialect, for example 'dio'. Like a model
-    in the LLM client, it is a single name that resolves to the matching
-    transform.
+    The 'model' setting selects the grammar, for example 'dio'.
     """
     def __init__(self, model=None):
         super().__init__()

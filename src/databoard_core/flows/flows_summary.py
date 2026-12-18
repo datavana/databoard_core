@@ -60,7 +60,7 @@ class SummaryWorkflow(BaseWorkflow):
         settings = {**default, **settings}
         super().__init__(settings)
 
-    def load_rules(self, input):
+    def loadRules(self, input):
         """
         Load the codebook from a csv or xlsx file and
         convert it to a format for prompting.
@@ -122,7 +122,7 @@ class SummaryWorkflow(BaseWorkflow):
 
         rules = settings.get('rules', None)
         if rules is not None:
-            self.rules, self.rules_df = self.load_rules(rules)
+            self.rules, self.rules_df = self.loadRules(rules)
 
             if self.mode != 'single':
                 self.multinomial = True

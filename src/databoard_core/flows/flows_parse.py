@@ -35,7 +35,7 @@ class ParseWorkflow(BaseWorkflow):
         super().__init__(settings)
 
     @staticmethod
-    def parserSettings(settings):
+    def getModel(settings):
         """
         Validate and extract the parser model from the settings.
         """
@@ -55,6 +55,26 @@ class ParseWorkflow(BaseWorkflow):
         """
         return clients.ParserClient.hasModel(model)
 
+    def getClient(self, settings):
+        """
+        Resolve the parser client for a model.
+
+        The 'client' setting overrides the default ParserClient, so tests and
+        custom parsers can inject their own client.
+        """
+
+        model = self.getModel(settings)
+        client = settings.get('client')
+
+        if client is None:
+            client = clients.ParserClient(model=model)
+        elif isinstance(client, type):
+            client = client()
+            client.settings['model'] = model
+        else:
+            client.settings['model'] = model
+        return client
+
     def processData(self, input, output=None, settings={}):
         """
         Parse the text values in a data frame, string, or list of strings.
@@ -70,7 +90,6 @@ class ParseWorkflow(BaseWorkflow):
                  The XML may be a partial tree if errors occurred.
         """
         settings = {**self.settings, **settings}
-        model = self.parserSettings(settings)
 
         if isinstance(input, pd.DataFrame):
             if 'text' not in input.columns:
@@ -83,37 +102,13 @@ class ParseWorkflow(BaseWorkflow):
         else:
             raise ValueError("Unsupported input format")
 
-        client = self._parserClient(settings, model)
-        results = [self.buildResult(client.answer(text)) for text in texts]
+        client = self.getClient(settings)
+        results = []
+        for text in texts:
+            answer = client.answer(text)
+            results.append({'db_result': answer.get('text'), 'db_status': answer.get('status')})
 
         if output is not None:
             utils.write_table(pd.DataFrame(results), output)
 
         return results
-
-    def _parserClient(self, settings, model):
-        """
-        Resolve the parser client for a model.
-
-        The 'client' setting overrides the default ParserClient, so tests and
-        custom parsers can inject their own client.
-        """
-        client = settings.get('client')
-        if client is None:
-            client = clients.ParserClient(model=model)
-        elif isinstance(client, type):
-            client = client()
-            client.settings['model'] = model
-        else:
-            client.settings['model'] = model
-        return client
-
-    def buildResult(self, answer):
-        """
-        Map the answer of a parser client to the common result shape.
-
-        :param answer: A dict with the keys 'text' and 'status', see Client.answer()
-        :return: A dict with the keys 'db_result' and 'db_status', analogous to
-                 the LLM result. 'db_result' holds the XML, 'db_status' the status.
-        """
-        return {'db_result': answer.get('text'), 'db_status': answer.get('status')}

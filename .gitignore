@@ -2,5 +2,5 @@ settings.py
 settings.R
 .env
 __pycache__
-/src/databoard_core/resources/models/*.pt
-/src/databoard_core/resources/models/*.onnx
+**/models/*.pt
+**/models/*.onnx

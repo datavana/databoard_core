@@ -6,24 +6,6 @@ import numpy as np
 
 from databoard_core.clients.client import Client
 
-
-# Models live outside the repository, see the README. The folder can be
-# overridden with the DATABOARD_MODEL_FOLDER environment variable.
-_DEFAULT_MODEL_FOLDER = Path(__file__).parent.parent / 'resources' / 'models'
-
-# The model used when none is given.
-DEFAULT_MODEL = 'lucia'
-
-# Class names of the default model, used for labeling. Override with the
-# 'names' setting. The number of classes is read from the model itself.
-DEFAULT_NAMES = ['line']
-
-
-def _modelFolder():
-    """The folder that holds the model files."""
-    return os.getenv('DATABOARD_MODEL_FOLDER', str(_DEFAULT_MODEL_FOLDER))
-
-
 class ImageClient(Client):
     """
     A client that runs image detection with a YOLO model via ONNX Runtime.
@@ -36,11 +18,35 @@ class ImageClient(Client):
     with the keys 'bbox' (x1, y1, x2, y2), 'score', 'label' and 'polygon'
     (None if the model does not segment).
     """
-    def __init__(self, model=None, modelFolder=None, names=None):
+    def __init__(self, model=None, names=None):
         super().__init__()
-        self.settings['model'] = model or DEFAULT_MODEL
-        self.settings['modelFolder'] = modelFolder or _modelFolder()
-        self.settings['names'] = names or DEFAULT_NAMES
+
+        defaultModel = 'lucia'
+        defaultNames = ['line']
+
+        self.settings['model'] = model or defaultModel
+        self.settings['modelFolder'] = ImageClient.modelFolder()
+        self.settings['names'] = names or defaultNames
+        self.settings['conf'] = 0.25
+        self.settings['iou'] = 0.45
+
+    @staticmethod
+    def modelFolder():
+        """The folder that holds the model files."""
+        folder = Path(__file__).parent.parent / 'resources' / 'models'
+        return os.getenv('DATABOARD_MODEL_FOLDER', str(folder))
+
+    @staticmethod
+    def hasModel(model=None):
+        """
+        Check whether a model file is available.
+
+        :param model: The model name
+        :return: True or False
+        """
+        if not isinstance(model, str):
+            return False
+        return (ImageClient.modelFolder() / f'{model}.onnx').is_file()
 
     def modelPath(self):
         """
@@ -48,23 +54,8 @@ class ImageClient(Client):
 
         :return: The path of the ONNX model file
         """
-        model = self.settings.get('model') or DEFAULT_MODEL
+        model = self.settings.get('model')
         return Path(self.settings['modelFolder']) / f'{model}.onnx'
-
-    @staticmethod
-    def hasModel(model=None, modelFolder=None):
-        """
-        Check whether a model file is available.
-
-        :param model: The model name, defaults to 'lucia'
-        :param modelFolder: The model folder, defaults to DATABOARD_MODEL_FOLDER
-        :return: True or False
-        """
-        model = model or DEFAULT_MODEL
-        if not isinstance(model, str):
-            return False
-        folder = modelFolder or _modelFolder()
-        return (Path(folder) / f'{model}.onnx').is_file()
 
     def getClient(self):
         if self.client is None:

@@ -238,7 +238,7 @@ class BaseWorkflow:
 
         The prompt file content may contain the placeholders {{text}} and {{rules}}.
         The {{text}} placeholder is replaced with the input data.
-        The {{rules}} placeholder is replaced with the result of load_rules().
+        The {{rules}} placeholder is replaced with the result of loadRules().
 
         Optional settings:
         - inputCol Name of the column in the input data containing the text to process. Defaults to 'text'.
