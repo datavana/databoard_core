@@ -21,6 +21,8 @@ class ImageClient(Client):
       off when the polygon is traced (default 0.5).
     - simplify: How much the polygon outline is simplified, as a fraction of
       its perimeter (default 0.005; 0 disables simplification).
+    - rectify: How strongly to straighten the short ends of line polygons
+      (default 1.0; 0 disables rectification).
 
     The result is a JSON string of the detected shapes. Each shape is a dict
     with the keys 'bbox' (x1, y1, x2, y2), 'score', 'label' and 'polygon'
@@ -37,8 +39,9 @@ class ImageClient(Client):
         self.settings['names'] = names or defaultNames
         self.settings['conf'] = 0.25
         self.settings['iou'] = 0.45
-        self.settings['maskConf'] = 0.5
-        self.settings['simplify'] = 0.002
+        self.settings['maskConf'] = 0.7
+        self.settings['simplify'] = 0.01
+        self.settings['rectify'] = 1.0
 
     @staticmethod
     def modelFolder():
@@ -90,7 +93,7 @@ class ImageClient(Client):
         """
         Run detection on an image.
 
-        :param prompt: A path to an image file.
+        :param prompt: A path or URL to an image file.
         :return: A dict with the response text and status, see Client.answer().
                  The text is a JSON string of the detected shapes.
         """
@@ -98,23 +101,17 @@ class ImageClient(Client):
             session = self.getClient()
             input_info = session.get_inputs()[0]
             imgsz = input_info.shape[2]  # [batch, 3, height, width]
-            blob, scale, pad, shape = self._preprocess(str(prompt), imgsz)
+            image = self._loadImage(str(prompt))
+            blob, scale, pad, shape = self._letterbox(image, imgsz)
             outputs = session.run(None, {input_info.name: blob})
-            shapes = self._postprocess(outputs, scale, pad, shape, imgsz)
+            shapes = self._postprocess(image, outputs, scale, pad, shape, imgsz)
             return {'text': json.dumps(shapes), 'status': None}
         except Exception as e:
             return {'text': None, 'status': str(e)}
 
     @staticmethod
-    def _preprocess(path, imgsz):
-        """
-        Load an image, letterbox it to imgsz and prepare the network input.
-
-        The path may be a local file path or an http(s) URL.
-
-        :return: A tuple with the input blob [1, 3, imgsz, imgsz], the scale,
-                 the padding (dw, dh) and the original shape (h, w).
-        """
+    def _loadImage(path):
+        """Load an image from a local path or URL and return it as RGB."""
         import cv2
         if path.startswith('http://') or path.startswith('https://'):
             from databoard_core.utils import download_url
@@ -125,7 +122,17 @@ class ImageClient(Client):
 
         if image is None:
             raise ValueError(f"Cannot read image '{path}'")
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
+    @staticmethod
+    def _letterbox(image, imgsz):
+        """
+        Letterbox an image to imgsz and prepare the network input.
+
+        :return: A tuple with the input blob [1, 3, imgsz, imgsz], the scale,
+                 the padding (dw, dh) and the original shape (h, w).
+        """
+        import cv2
         h, w = image.shape[:2]
 
         scale = min(imgsz / h, imgsz / w)
@@ -141,14 +148,50 @@ class ImageClient(Client):
         blob = blob.transpose(2, 0, 1)[None]
         return blob, scale, (dw, dh), (h, w)
 
-    def _postprocess(self, outputs, scale, pad, shape, imgsz):
+    def _postprocess(self, image, outputs, scale, pad, shape, imgsz):
         """
-        Decode the network output into shapes.
+        Run the post-processing pipeline over the raw model output.
+
+        The pipeline consists of configurable steps (see _pipeline). Each step
+        receives a context holding the image, the raw model output and the
+        detections produced by earlier steps, so a step can feed the image
+        and/or previous results into further processing (for example additional
+        models).
+        """
+        context = {
+            'image': image,
+            'outputs': outputs,
+            'scale': scale,
+            'pad': pad,
+            'shape': shape,
+            'imgsz': imgsz,
+            'detections': [],
+        }
+        for step in self._pipeline():
+            step(context)
+        return context['detections']
+
+    def _pipeline(self):
+        """The post-processing steps, in order (hardcoded for now)."""
+        return [
+            self._detect,
+            self._rectifyLines,
+        ]
+
+    def _detect(self, context):
+        """
+        Step 1: decode the model output into detections (boxes and polygons).
 
         The model follows the ultralytics ONNX export: the first output holds
         [cx, cy, w, h, class scores, (mask coefficients)] per anchor. A second
         output (mask prototypes) is present for segmentation models.
         """
+        outputs = context['outputs']
+        scale = context['scale']
+        pad = context['pad']
+        shape = context['shape']
+        imgsz = context['imgsz']
+
         preds = np.squeeze(outputs[0], axis=0)  # [channels, anchors]
         preds = preds.transpose(1, 0)  # [anchors, channels]
 
@@ -169,7 +212,8 @@ class ImageClient(Client):
             mask_coeffs = mask_coeffs[keep]
 
         if len(boxes) == 0:
-            return []
+            context['detections'] = []
+            return
 
         # cxcywh -> xyxy
         xyxy = np.stack([
@@ -207,7 +251,70 @@ class ImageClient(Client):
                 'label': names[cls_id] if cls_id < len(names) else f'class_{cls_id}',
                 'polygon': polygon,
             })
-        return detections
+        context['detections'] = detections
+
+    def _rectifyLines(self, context):
+        """Step 2: straighten the short ends of line polygons."""
+        weight = self.settings.get('rectify', 1.0)
+        if not weight:
+            return
+        for detection in context['detections']:
+            polygon = detection.get('polygon')
+            if polygon:
+                detection['polygon'] = self._rectifyPolygon(polygon, weight)
+
+    @staticmethod
+    def _rectifyPolygon(polygon, weight):
+        """
+        Straighten the short ends of a band-shaped polygon (a quadrilateral).
+
+        A line is a thin band with two long sides and two short ends. This pulls
+        the short ends perpendicular to the long sides, so the corners become
+        right angles. The result is blended with the original by `weight`
+        (0 leaves the polygon unchanged, 1 fully rectifies it).
+
+        :param polygon: A list of [x, y] points.
+        :param weight: How strongly to rectify (0 to 1).
+        :return: The rectified polygon.
+        """
+        pts = np.array(polygon, dtype=float)
+        n = len(pts)
+        if n != 4 or weight <= 0:
+            return polygon
+
+        edges = np.roll(pts, -1, axis=0) - pts
+        lengths = np.linalg.norm(edges, axis=1)
+
+        long_idx = np.argsort(-lengths)[:2].tolist()
+        gap = abs(long_idx[0] - long_idx[1])
+        if gap == 1 or gap == n - 1:
+            return polygon  # the long sides are adjacent, not a band
+
+        short_idx = np.setdiff1d(np.arange(n), long_idx)
+        if lengths[long_idx].min() < 2.0 * lengths[short_idx].max():
+            return polygon  # not an elongated band
+
+        d1 = edges[long_idx[0]] / lengths[long_idx[0]]
+        d2 = edges[long_idx[1]] / lengths[long_idx[1]]
+        if d1 @ d2 < 0:
+            d2 = -d2
+        direction = d1 + d2
+        norm = np.linalg.norm(direction)
+        if norm < 1e-9:
+            return polygon
+        direction = direction / norm
+
+        original = pts @ direction
+        target = original.copy()
+        for i in range(n):
+            if i in long_idx:
+                continue
+            j = (i + 1) % n
+            target[i] = target[j] = (original[i] + original[j]) / 2
+
+        blended = original * (1 - weight) + target * weight
+        rectified = pts + (blended - original)[:, None] * direction[None, :]
+        return rectified.tolist()
 
     @staticmethod
     def _nms(boxes, scores, iou_threshold):

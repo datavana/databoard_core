@@ -66,7 +66,7 @@ class ImageWorkflow(BaseWorkflow):
         else:
             client.settings['model'] = model
 
-        for key in ('conf', 'iou', 'maskConf', 'simplify'):
+        for key in ('conf', 'iou', 'maskConf', 'simplify', 'rectify'):
             if settings.get(key) is not None:
                 client.settings[key] = settings[key]
         return client
