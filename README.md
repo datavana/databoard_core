@@ -118,8 +118,7 @@ Optional settings:
 
 # Parsing
 
-The `ParseWorkflow()` class parses texts that are written in a specific notation and returns XML.
-It does not use an LLM. No prompts or cache apply; the model selects the parser.
+The `ParseWorkflow()` class parses texts that are written in a specific notation and returns XML. The model setting selects the parser.
 
 ```
 wf = ParseWorkflow(model='dio')
@@ -173,9 +172,17 @@ Use `ParserClient.hasModel(model)` from `databoard_core.clients` to check whethe
    | `transform.py`          | The `Transform` class: preprocessing, parsing and serialization |
 
    Further files used by the transform go into the same folder,
-   for example the preprocessing rules `dio_preprocess.csv` of the DIO dialect.
+   for example the preprocessing rules `preprocess.csv` of the dialect.
+
 2. Add fixtures in `tests/fixtures/mydialect` and test the transform through `ParseWorkflow`,see
    `tests/test_dio_transform.py`.
+
+To create a new parser for a dialect, you first create an ebnf file.
+The following command, to be executed in the dialect folder, generates the parser and the config file:
+
+```
+dhparser mydialect.ebnf
+```
 
 # Image detection
 

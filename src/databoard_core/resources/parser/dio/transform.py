@@ -2,7 +2,7 @@
 # Transform DIO transcriptions into XML
 #
 # Step 1: Preprocess the text.
-#         Replaces broken markup and look-alike characters, see dio_preprocess.csv.
+#         Replaces broken markup and look-alike characters, see preprocess.csv.
 # Step 2: Parse the text with the dio.ebnf grammar, using the settings from dioConfig.ini.
 # Step 3: Serialize the tree as slim XML: letters, spaces, terminators and binders
 #         become plain text, lines are kept inline.
@@ -99,7 +99,7 @@ class Transform:
         :param text: The raw text
         :return: The text with all rules applied in file order, without surrounding whitespace and BOM
         """
-        rules = self.loadRules(self.getResourcesFolder() / 'dio_preprocess.csv')
+        rules = self.loadRules(self.getResourcesFolder() / 'preprocess.csv')
 
         for pattern, replace in rules:
             text = pattern.sub(replace, text)

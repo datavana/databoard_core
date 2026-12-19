@@ -108,17 +108,12 @@ preprocessing: PseudoJunction = create_preprocess_junction(
 #######################################################################
 
 class dioGrammar(Grammar):
-    r"""Parser for a dio document.
-
-    Instantiate this class and then call the instance with the source
-    code as the single argument in order to use the parser, e.g.:
-        parser = dio()
-        syntax_tree = parser(source_code)
+    r"""Parser for a dio source file.
     """
     brackets = Forward()
     inline = Forward()
     tags = Forward()
-    source_hash__ = "7f42df791eb672abf34c9accaa0c3d4c"
+    source_hash__ = "da1ac07d22e8d634085765754352beea"
     early_tree_reduction__ = CombinedParser.MERGE_LEAVES
     disposable__ = re.compile('(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:inscription$))|(?:inline$))|(?:tags$))|(?:app$))|(?:insec_combined_plain$))|(?:insec_combined_extended$))|(?:insec_precomposed$))|(?:insec_binder$))|(?:insec_separator$))|(?:letters_sequence$))|(?:letters_range$))|(?:letters_plain$))|(?:letters_extended$))|(?:letters_diacrytic$))|(?:letters_cross$))|(?:letters_apostrophe$))|(?:binder_equal$))|(?:binder_hyphen$))|(?:separator$))|(?:brackets$))|(?:lost$))|(?:unknown$))|(?:known$))|(?:prettyspace$))|(?:EOF$)')
     static_analysis_pending__ = []  # type: List[bool]
@@ -199,23 +194,7 @@ class dioGrammar(Grammar):
     root__ = sco
     
 parsing: PseudoJunction = create_parser_junction(dioGrammar)
-get_grammar = parsing.factory  # for backwards compatibility, only
-
-
-try:
-    assert RE_INCLUDE == NEVER_MATCH_PATTERN or \
-        RE_COMMENT in (dioGrammar.COMMENT__, NEVER_MATCH_PATTERN), \
-        "Please adjust the pre-processor-variable RE_COMMENT in file dioParser.py so that " \
-        "it either is the NEVER_MATCH_PATTERN or has the same value as the COMMENT__-attribute " \
-        "of the grammar class dioGrammar! " \
-        'Currently, RE_COMMENT reads "%s" while COMMENT__ is "%s". ' \
-        % (RE_COMMENT, dioGrammar.COMMENT__) + \
-        "\n\nIf RE_COMMENT == NEVER_MATCH_PATTERN then includes will deliberately be " \
-        "processed, otherwise RE_COMMENT==dioGrammar.COMMENT__ allows the " \
-        "preprocessor to ignore comments."
-except (AttributeError, NameError):
-    pass
-
+get_grammar = parsing.factory # for backwards compatibility, only
 
 
 #######################################################################
