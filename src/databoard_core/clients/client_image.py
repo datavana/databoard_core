@@ -110,11 +110,24 @@ class ImageClient(Client):
         """
         Load an image, letterbox it to imgsz and prepare the network input.
 
+        The path may be a local file path or an http(s) URL.
+
         :return: A tuple with the input blob [1, 3, imgsz, imgsz], the scale,
                  the padding (dw, dh) and the original shape (h, w).
         """
         import cv2
-        image = cv2.imread(path)
+        if path.startswith('http://') or path.startswith('https://'):
+            import urllib.request
+            from urllib.error import URLError
+            try:
+                with urllib.request.urlopen(path, timeout=30) as response:
+                    data = response.read()
+            except URLError as error:
+                raise ValueError(f"Cannot download image '{path}': {error}") from error
+            image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        else:
+            image = cv2.imread(path)
+
         if image is None:
             raise ValueError(f"Cannot read image '{path}'")
         image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
