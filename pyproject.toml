@@ -3,9 +3,10 @@ name = "databoard-core"
 version = "0.1.0"
 description = "Core logic for the Databoard service"
 dependencies = [
-    "numpy",
+    "numpy==1.26.4",
+    "DHParser>=1.8.2,<1.9",
     "onnxruntime",
-    "opencv-python-headless",
+    "opencv-python-headless==4.10.0.84",
 ]
 
 [build-system]
