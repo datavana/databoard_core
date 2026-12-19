@@ -266,12 +266,15 @@ class ImageClient(Client):
     @staticmethod
     def _rectifyPolygon(polygon, weight):
         """
-        Straighten the short ends of a band-shaped polygon (a quadrilateral).
+        Straighten the short ends of a band-shaped polygon.
 
-        A line is a thin band with two long sides and two short ends. This pulls
-        the short ends perpendicular to the long sides, so the corners become
-        right angles. The result is blended with the original by `weight`
-        (0 leaves the polygon unchanged, 1 fully rectifies it).
+        A line is a thin band with two long sides and two short ends. The band
+        direction is found via the principal axis, so it follows the band even
+        when it is rotated. The short ends are then pulled perpendicular to the
+        band direction, so the corners become right angles. The result is
+        blended with the original by `weight` (0 leaves the polygon unchanged,
+        1 fully rectifies it). Points on the long sides keep their shape; only
+        the ends are straightened.
 
         :param polygon: A list of [x, y] points.
         :param weight: How strongly to rectify (0 to 1).
@@ -279,41 +282,50 @@ class ImageClient(Client):
         """
         pts = np.array(polygon, dtype=float)
         n = len(pts)
-        if n != 4 or weight <= 0:
+        if n < 4 or weight <= 0:
             return polygon
 
-        edges = np.roll(pts, -1, axis=0) - pts
-        lengths = np.linalg.norm(edges, axis=1)
-
-        long_idx = np.argsort(-lengths)[:2].tolist()
-        gap = abs(long_idx[0] - long_idx[1])
-        if gap == 1 or gap == n - 1:
-            return polygon  # the long sides are adjacent, not a band
-
-        short_idx = np.setdiff1d(np.arange(n), long_idx)
-        if lengths[long_idx].min() < 2.0 * lengths[short_idx].max():
+        # Band direction: a rough estimate via PCA, then refined to the average
+        # of the long sides, so the ends become orthogonal to the sides
+        # themselves (correct for rotated bands and tilted ends).
+        center = pts.mean(axis=0)
+        cov = (pts - center).T @ (pts - center)
+        eigenvalues, eigenvectors = np.linalg.eigh(cov)
+        if eigenvalues[-1] < 2.0 * eigenvalues[-2]:
             return polygon  # not an elongated band
 
-        d1 = edges[long_idx[0]] / lengths[long_idx[0]]
-        d2 = edges[long_idx[1]] / lengths[long_idx[1]]
-        if d1 @ d2 < 0:
-            d2 = -d2
-        direction = d1 + d2
+        rough = eigenvectors[:, -1]
+        rough = rough / np.linalg.norm(rough)
+        perpendicular = np.array([-rough[1], rough[0]])
+
+        edges = np.roll(pts, -1, axis=0) - pts
+        is_long = np.abs(edges @ rough) > np.abs(edges @ perpendicular)
+
+        direction = np.zeros(2)
+        for i in range(n):
+            if not is_long[i]:
+                continue
+            edge = edges[i]
+            if edge @ rough < 0:
+                edge = -edge
+            direction += edge
         norm = np.linalg.norm(direction)
         if norm < 1e-9:
             return polygon
         direction = direction / norm
 
-        original = pts @ direction
-        target = original.copy()
+        along = pts @ direction
+        target = along.copy()
         for i in range(n):
-            if i in long_idx:
+            if is_long[i]:
                 continue
             j = (i + 1) % n
-            target[i] = target[j] = (original[i] + original[j]) / 2
+            mean = (along[i] + along[j]) / 2
+            target[i] = mean
+            target[j] = mean
 
-        blended = original * (1 - weight) + target * weight
-        rectified = pts + (blended - original)[:, None] * direction[None, :]
+        blended = along * (1 - weight) + target * weight
+        rectified = pts + (blended - along)[:, None] * direction[None, :]
         return rectified.tolist()
 
     @staticmethod
