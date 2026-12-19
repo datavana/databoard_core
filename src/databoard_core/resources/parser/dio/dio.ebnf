@@ -21,6 +21,7 @@
 # Container Grammar ----
 #
 
+# The doc node is stripped in the serialize step (Transform class).
 doc       = prettyspace ( sco | bare ) prettyspace §EOF
 sco            = prettyspace `<sco>` prettyspace sec+ `</sco>` prettyspace
 sec            = `<sec>` prettyspace ( snt | snr )* par* `</sec>` prettyspace
@@ -37,11 +38,9 @@ lno            = `<lno>` cnt? § inscription `</lno>` prettyspace
 lin            = `<lin>` cnt? § inscription `</lin>` prettyspace
 cnt            = `<cnt>` /[0-9]+/ `</cnt>`
 
-# Container-less input: plain inscription text is treated as a single
-# paragraph with one or more lines (separated by line breaks).
-HIDE:bare           = bare_par
-HIDE:bare_par       = bare_lno (prettyspace bare_lno)*
-bare_lno       = cnt? inscription
+# Container-less input: plain inscription text is treated as a single inscription node.
+# The bare node is stripped in the serialize step (Transform class).
+bare           = inscription
 
 table  = `<table>` prettyspace row+ `</table>` prettyspace
 row    = `<row>` prettyspace cell+ `</row>` prettyspace

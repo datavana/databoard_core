@@ -35,7 +35,7 @@ class Transform:
 
         self.inlineTags = [
             "lno", "lin", "snt", "snr", "wtr", "z", "abr", "del", "cpl", "add", "insec", "lig",
-            "b", "strong", "em", "chr", "sup", "sub", "nl", "appalpha", "appnum", "bare_lno"
+            "b", "strong", "em", "chr", "sup", "sub", "nl", "appalpha", "appnum"
         ]
 
         # The settings must be in place before the first parse in a process or thread reads them
@@ -49,6 +49,22 @@ class Transform:
         path = self.getResourcesFolder() / 'dioConfig.ini'
         if not read_local_config(str(path)):
             raise FileNotFoundError(f"Missing parser configuration {path}")
+
+
+    def preprocess(self, text):
+        """
+        Unify a raw transcription before parsing
+
+        :param text: The raw text
+        :return: The text with all rules applied in file order, without surrounding whitespace and BOM
+        """
+        rules = self.loadRules(self.getResourcesFolder() / 'preprocess.csv')
+
+        for pattern, replace in rules:
+            text = pattern.sub(replace, text)
+
+        # Remove the BOM first, otherwise whitespace after it would be kept
+        return text.lstrip('\ufeff').strip()
 
     def transform(self, text):
         """
@@ -67,16 +83,50 @@ class Transform:
         tree, messages = dioParser.compile_snippet(source)
 
         if tree is not None:
-            # The document wrapper is an implementation detail of the grammar;
-            # unwrap it so the result is either the container (sco) or the bare
-            # inscription, without the synthetic document element.
-            if tree.name == 'doc' and len(tree.children) == 1:
-                tree = tree.children[0]
-            xml = tree.as_xml(string_tags=self.stringTags, inline_tags=self.inlineTags, indentation=2)
+            xml = self.serialize(tree)
         else:
             xml = None
 
         return xml, messages
+
+    def serialize(self, tree):
+        """
+        Serialize the parsed tree.
+
+        Container input is serialized as XML. Bare (container-less) input is
+        serialized as plain text, one line per input line, so the result carries
+        the inscription content without any wrapper markup.
+        """
+
+        # Strip the doc node
+        if tree.name == 'doc':
+            children = list(tree.children)
+            out = []
+
+            # Strip the bare node
+            if (len(children) > 0) and (children[0].name == 'bare'):
+                for child in children:
+                    out.append(
+                        child.as_xml(
+                            string_tags=set(self.stringTags) | {'bare'},
+                            inline_tags=set(self.inlineTags) | {'bare'},
+                            indentation=0,
+                        )
+                    )
+
+            elif len(children) > 0:
+                out.append(
+                    children[0].as_xml(
+                        string_tags=self.stringTags,
+                        inline_tags=self.inlineTags,
+                        indentation=2
+                    )
+                )
+
+            return "\n".join(out)
+
+        return tree.as_xml(string_tags=self.stringTags, inline_tags=self.inlineTags, indentation=2)
+
 
     def getResourcesFolder(self):
         """
@@ -96,18 +146,3 @@ class Transform:
         """
         with open(filename, encoding='utf-8', newline='') as file:
             return [(re.compile(row['search']), row['replace']) for row in csv.DictReader(file, delimiter=';')]
-
-    def preprocess(self, text):
-        """
-        Unify a raw transcription before parsing
-
-        :param text: The raw text
-        :return: The text with all rules applied in file order, without surrounding whitespace and BOM
-        """
-        rules = self.loadRules(self.getResourcesFolder() / 'preprocess.csv')
-
-        for pattern, replace in rules:
-            text = pattern.sub(replace, text)
-
-        # Remove the BOM first, otherwise whitespace after it would be kept
-        return text.lstrip('\ufeff').strip()
