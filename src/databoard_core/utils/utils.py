@@ -2,6 +2,39 @@ import os
 import hashlib
 import pandas as pd
 
+
+def download_url(url, max_bytes=10 * 1024 * 1024, timeout=5):
+    """
+    Download a URL and return its content.
+
+    :param url: The http(s) URL to download.
+    :param max_bytes: The maximum number of bytes to accept (default 10 MB).
+    :param timeout: The maximum time in seconds the download may take (default 5).
+    :return: The downloaded content as bytes.
+    :raises ValueError: If the download fails, times out or exceeds max_bytes.
+    """
+    import time
+    import urllib.request
+
+    data = bytearray()
+    start = time.monotonic()
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            while True:
+                if time.monotonic() - start > timeout:
+                    raise ValueError(f"Download from '{url}' timed out after {timeout} seconds")
+                chunk = response.read(65536)
+                if not chunk:
+                    break
+                data.extend(chunk)
+                if len(data) > max_bytes:
+                    raise ValueError(f"Download from '{url}' exceeds {max_bytes} bytes")
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError(f"Cannot download '{url}': {error}") from error
+    return bytes(data)
+
 def hash(*args):
     combined = ''.join(args)
     return hashlib.sha256(combined.encode('utf-8')).hexdigest()

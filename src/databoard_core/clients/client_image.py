@@ -117,13 +117,8 @@ class ImageClient(Client):
         """
         import cv2
         if path.startswith('http://') or path.startswith('https://'):
-            import urllib.request
-            from urllib.error import URLError
-            try:
-                with urllib.request.urlopen(path, timeout=30) as response:
-                    data = response.read()
-            except URLError as error:
-                raise ValueError(f"Cannot download image '{path}': {error}") from error
+            from databoard_core.utils import download_url
+            data = download_url(path)
             image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         else:
             image = cv2.imread(path)
