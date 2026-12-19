@@ -113,9 +113,9 @@ class dioGrammar(Grammar):
     brackets = Forward()
     inline = Forward()
     tags = Forward()
-    source_hash__ = "da1ac07d22e8d634085765754352beea"
+    source_hash__ = "23aafce6434085077b79d7b50df86417"
     early_tree_reduction__ = CombinedParser.MERGE_LEAVES
-    disposable__ = re.compile('(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:inscription$))|(?:inline$))|(?:tags$))|(?:app$))|(?:insec_combined_plain$))|(?:insec_combined_extended$))|(?:insec_precomposed$))|(?:insec_binder$))|(?:insec_separator$))|(?:letters_sequence$))|(?:letters_range$))|(?:letters_plain$))|(?:letters_extended$))|(?:letters_diacrytic$))|(?:letters_cross$))|(?:letters_apostrophe$))|(?:binder_equal$))|(?:binder_hyphen$))|(?:separator$))|(?:brackets$))|(?:lost$))|(?:unknown$))|(?:known$))|(?:prettyspace$))|(?:EOF$)')
+    disposable__ = re.compile('(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:(?:bare$))|(?:bare_par$))|(?:inscription$))|(?:inline$))|(?:tags$))|(?:app$))|(?:insec_combined_plain$))|(?:insec_combined_extended$))|(?:insec_precomposed$))|(?:insec_binder$))|(?:insec_separator$))|(?:letters_sequence$))|(?:letters_range$))|(?:letters_plain$))|(?:letters_extended$))|(?:letters_diacrytic$))|(?:letters_cross$))|(?:letters_apostrophe$))|(?:binder_equal$))|(?:binder_hyphen$))|(?:separator$))|(?:brackets$))|(?:lost$))|(?:unknown$))|(?:known$))|(?:prettyspace$))|(?:EOF$)')
     static_analysis_pending__ = []  # type: List[bool]
     parser_initialization__ = ["upon instantiation"]
     COMMENT__ = r''
@@ -135,7 +135,7 @@ class dioGrammar(Grammar):
     deletion = Series(Drop(Text("[")), lost, Drop(Text("]")))
     cpl = Series(Drop(Text("[")), OneOrMore(Alternative(tags, deletion_nested, inline, brackets)), Drop(Text("]")))
     abr = Series(Drop(Text("(")), OneOrMore(inline), Drop(Text(")")))
-    b = Series(prettyspace, Drop(Text("<b>")), RegExp('[^<]+'), Drop(Text("</b>")), prettyspace)
+    letters_cross = RegExp('[+†]')
     sep_line = Series(dwsp__, Text("/"), dwsp__)
     sep_field = Series(dwsp__, Text("//"), dwsp__)
     z = Alternative(sep_field, sep_line)
@@ -145,13 +145,13 @@ class dioGrammar(Grammar):
     sep_word_period = Series(dwsp__, Text("."), dwsp__)
     wtr = Alternative(sep_word_dot, sep_word_period, sep_word_comma, sep_word_colon, sep_word_equal)
     separator = Alternative(z, wtr)
-    space = Series(RegExp('\\s'), dwsp__, NegativeLookahead(separator))
+    space = Series(RegExp('[ \\t]'), dwsp__, NegativeLookahead(separator))
     binder_hyphen = RegExp('(?<!-)-(?!-)')
     binder_equal = Text("=")
     binder = Alternative(binder_equal, binder_hyphen)
     terminator = RegExp('(?<!\\s)[\\.:,;]')
     letters_apostrophe = Text("\'")
-    letters_cross = RegExp('[+†]')
+    snr = Series(Drop(Text("<snr>")), RegExp('[A-Z0-9)]+'), Option(Text(".")), Option(letters_cross), prettyspace, Drop(Text("</snr>")), prettyspace)
     letters_diacrytic = OneOrMore(RegExp('[A-Za-z]̈(?!\\u0323)'))
     letters_extended = OneOrMore(RegExp('[àèìòùÀÈÌÒÙáéíóúýÁÉÍÓÚÝâêîôûÂÊÎÔÛãñõÃÑÕäëïöüÿÄËÏÖÜŸçÇßØøÅåÆæœ](?!\\u0323)'))
     letters_plain = OneOrMore(RegExp('[A-Za-z0-9](?!\\u0323)'))
@@ -175,7 +175,7 @@ class dioGrammar(Grammar):
     appnum = Series(Drop(Text("<appnum id=")), app_id, Drop(Text(">")), app_nr, Drop(Text("</appnum>")))
     appalpha = Series(Drop(Text("<appalpha id=")), app_id, Drop(Text(">")), app_nr, Drop(Text("</appalpha>")))
     app = Alternative(appalpha, appnum)
-    snr = Series(Drop(Text("<snr>")), RegExp('[A-Z0-9)]+'), Option(Text(".")), Option(letters_cross), prettyspace, Drop(Text("</snr>")), prettyspace)
+    b = Series(prettyspace, Drop(Text("<b>")), RegExp('[^<]+'), Drop(Text("</b>")), prettyspace)
     snt = Series(Drop(Text("<snt>")), Alternative(b, RegExp('[^<]+')), Drop(Text("</snt>")), prettyspace)
     inscription = OneOrMore(Alternative(inline, brackets))
     entry = Series(Drop(Text("<entry>")), inscription, Drop(Text("</entry>")), prettyspace, mandatory=1)
@@ -183,15 +183,19 @@ class dioGrammar(Grammar):
     row = Series(Drop(Text("<row>")), prettyspace, OneOrMore(cell), Drop(Text("</row>")), prettyspace)
     table = Series(Drop(Text("<table>")), prettyspace, OneOrMore(row), Drop(Text("</table>")), prettyspace)
     cnt = Series(Drop(Text("<cnt>")), RegExp('[0-9]+'), Drop(Text("</cnt>")))
+    bare_lno = Series(Option(cnt), inscription)
+    bare_par = Series(bare_lno, ZeroOrMore(Series(prettyspace, bare_lno)))
+    bare = Synonym(bare_par)
     lin = Series(Drop(Text("<lin>")), Option(cnt), inscription, Drop(Text("</lin>")), prettyspace, mandatory=2)
     lno = Series(Drop(Text("<lno>")), Option(cnt), inscription, Drop(Text("</lno>")), prettyspace, mandatory=2)
     par = Series(Drop(Text("<par>")), prettyspace, OneOrMore(Alternative(lno, lin, table)), Drop(Text("</par>")), prettyspace)
     sec = Series(Drop(Text("<sec>")), prettyspace, ZeroOrMore(Alternative(snt, snr)), ZeroOrMore(par), Drop(Text("</sec>")), prettyspace)
+    sco = Series(prettyspace, Drop(Text("<sco>")), prettyspace, OneOrMore(sec), Drop(Text("</sco>")), prettyspace)
     brackets.set(Alternative(abr, cpl, deletion, add))
     tags.set(Alternative(app, all, em, chr, sup, sub, nl))
     inline.set(Alternative(tags, insec, letters, terminator, binder, separator, space))
-    sco = Series(prettyspace, Drop(Text("<sco>")), prettyspace, OneOrMore(sec), Drop(Text("</sco>")), prettyspace, EOF, mandatory=6)
-    root__ = sco
+    doc = Series(prettyspace, Alternative(sco, bare), prettyspace, EOF, mandatory=3)
+    root__ = doc
     
 parsing: PseudoJunction = create_parser_junction(dioGrammar)
 get_grammar = parsing.factory # for backwards compatibility, only

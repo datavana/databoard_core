@@ -21,7 +21,8 @@
 # Container Grammar ----
 #
 
-sco            = prettyspace `<sco>` prettyspace sec+ `</sco>` prettyspace §EOF
+doc       = prettyspace ( sco | bare ) prettyspace §EOF
+sco            = prettyspace `<sco>` prettyspace sec+ `</sco>` prettyspace
 sec            = `<sec>` prettyspace ( snt | snr )* par* `</sec>` prettyspace
 
 snr            = `<snr>` /[A-Z0-9)]+/ "."? letters_cross? prettyspace `</snr>` prettyspace
@@ -35,6 +36,12 @@ par            = `<par>` prettyspace (lno | lin | table)+ `</par>` prettyspace
 lno            = `<lno>` cnt? § inscription `</lno>` prettyspace
 lin            = `<lin>` cnt? § inscription `</lin>` prettyspace
 cnt            = `<cnt>` /[0-9]+/ `</cnt>`
+
+# Container-less input: plain inscription text is treated as a single
+# paragraph with one or more lines (separated by line breaks).
+HIDE:bare           = bare_par
+HIDE:bare_par       = bare_lno (prettyspace bare_lno)*
+bare_lno       = cnt? inscription
 
 table  = `<table>` prettyspace row+ `</table>` prettyspace
 row    = `<row>` prettyspace cell+ `</row>` prettyspace
@@ -151,6 +158,6 @@ HIDE:known           = "."+
 # Space ----
 #
 
-space        = /\s/~ ! separator
+space        = /[ \t]/~ ! separator
 DROP:prettyspace  = /[\r\n ]*/
 DROP:EOF    =  !/./

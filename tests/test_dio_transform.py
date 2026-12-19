@@ -75,3 +75,24 @@ def test_parser_configuration_applies_in_fresh_process():
 
     assert 'fatal' not in result['db_status']
     assert result['db_result'] is not None
+
+
+# Plain inscription text (without the container markup) is accepted and returned
+# as a bare paragraph, so callers don't need to wrap the text in <sco><sec><par><lno>.
+def test_plain_text_is_accepted_as_bare():
+    result = ParseWorkflow().dataToData('Anno domini', DIO)[0]
+
+    assert result['db_status'] is None
+    assert 'Anno domini' in result['db_result']
+    assert '<sco>' not in result['db_result']
+    assert '<bare' not in result['db_result']
+
+
+# The container markup is still accepted unchanged.
+def test_container_is_accepted_unchanged():
+    text = '<sco><sec><par><lno>Anno domini</lno></par></sec></sco>'
+    result = ParseWorkflow().dataToData(text, DIO)[0]
+
+    assert result['db_status'] is None
+    assert '<sco>' in result['db_result']
+    assert '<bare' not in result['db_result']

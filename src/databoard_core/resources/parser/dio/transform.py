@@ -35,7 +35,7 @@ class Transform:
 
         self.inlineTags = [
             "lno", "lin", "snt", "snr", "wtr", "z", "abr", "del", "cpl", "add", "insec", "lig",
-            "b", "strong", "em", "chr", "sup", "sub", "nl", "appalpha", "appnum"
+            "b", "strong", "em", "chr", "sup", "sub", "nl", "appalpha", "appnum", "bare_lno"
         ]
 
         # The settings must be in place before the first parse in a process or thread reads them
@@ -67,6 +67,11 @@ class Transform:
         tree, messages = dioParser.compile_snippet(source)
 
         if tree is not None:
+            # The document wrapper is an implementation detail of the grammar;
+            # unwrap it so the result is either the container (sco) or the bare
+            # inscription, without the synthetic document element.
+            if tree.name == 'doc' and len(tree.children) == 1:
+                tree = tree.children[0]
             xml = tree.as_xml(string_tags=self.stringTags, inline_tags=self.inlineTags, indentation=2)
         else:
             xml = None
