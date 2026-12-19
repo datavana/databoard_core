@@ -1,4 +1,5 @@
 from importlib import import_module, util
+from pathlib import Path
 
 from databoard_core.clients.client import Client
 
@@ -46,6 +47,24 @@ class ParserClient(Client):
             return util.find_spec(module_name) is not None
         except ImportError:
             return False
+
+    @staticmethod
+    def getModels():
+        """
+        List the available parser models (dialects).
+
+        A model is a folder in the parser resources that provides a
+        ``transform`` module, for example ``dio``.
+
+        :return: A sorted list of model names
+        """
+        parserFolder = Path(__file__).parent.parent / 'resources' / 'parser'
+        if not parserFolder.is_dir():
+            return []
+        return sorted(
+            entry.name for entry in parserFolder.iterdir()
+            if entry.is_dir() and (entry / 'transform.py').is_file()
+        )
 
     def getClient(self):
         if self.client is None:

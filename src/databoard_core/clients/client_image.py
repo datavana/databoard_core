@@ -49,6 +49,18 @@ class ImageClient(Client):
             return False
         return (ImageClient.modelFolder() / f'{model}.onnx').is_file()
 
+    @staticmethod
+    def getModels():
+        """
+        List the available detection models.
+
+        :return: A sorted list of model names (without the .onnx extension)
+        """
+        folder = ImageClient.modelFolder()
+        if not folder.is_dir():
+            return []
+        return sorted(path.stem for path in folder.glob('*.onnx'))
+
     def modelPath(self):
         """
         The path of the model file.
