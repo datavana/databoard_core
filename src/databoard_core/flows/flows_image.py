@@ -34,13 +34,10 @@ class ImageWorkflow(BaseWorkflow):
 
         defaultModel = 'lucia'
         model = settings.get('model', defaultModel)
-        if model is None:
-            raise ValueError("No model selected.")
+        if model is None or model == '':
+            return defaultModel
         if not isinstance(model, str):
             raise ValueError("Option 'model' must be a string")
-
-        if model == '':
-            model = defaultModel
 
         return model
 

@@ -34,7 +34,8 @@ class ImageClient(Client):
     def modelFolder():
         """The folder that holds the model files."""
         folder = Path(__file__).parent.parent / 'resources' / 'models'
-        return os.getenv('DATABOARD_MODEL_FOLDER', str(folder))
+        env = os.getenv('DATABOARD_MODEL_FOLDER')
+        return Path(env) if env else folder
 
     @staticmethod
     def hasModel(model=None):
