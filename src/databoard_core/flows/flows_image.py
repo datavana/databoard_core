@@ -52,6 +52,9 @@ class ImageWorkflow(BaseWorkflow):
 
         The 'client' setting overrides the default ImageClient, so tests and
         custom detectors can inject their own client.
+
+        The detection options (conf, iou, maskConf, simplify) are applied to the
+        client; unset options keep the client's defaults.
         """
         model = self.getModel(settings)
         client = settings.get('client')
@@ -62,6 +65,10 @@ class ImageWorkflow(BaseWorkflow):
             client.settings['model'] = model
         else:
             client.settings['model'] = model
+
+        for key in ('conf', 'iou', 'maskConf', 'simplify'):
+            if settings.get(key) is not None:
+                client.settings[key] = settings[key]
         return client
 
 

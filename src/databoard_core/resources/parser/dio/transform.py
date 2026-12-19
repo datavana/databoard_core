@@ -12,6 +12,7 @@
 
 import csv
 import re
+import sys
 from pathlib import Path
 
 from DHParser.configuration import read_local_config
@@ -38,6 +39,13 @@ class Transform:
         ]
 
         # The settings must be in place before the first parse in a process or thread reads them
+        # DHParser's read_local_config() inspects __main__.__file__, which is
+        # absent when running via `python -c` (e.g. the fresh-process test) or
+        # an embedded interpreter, so give it a value in that case.
+        main = sys.modules.get('__main__')
+        if main is not None and not hasattr(main, '__file__'):
+            main.__file__ = ''
+
         path = self.getResourcesFolder() / 'dioConfig.ini'
         if not read_local_config(str(path)):
             raise FileNotFoundError(f"Missing parser configuration {path}")

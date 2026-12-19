@@ -14,6 +14,14 @@ class ImageClient(Client):
     with onnxruntime, without torch or ultralytics. The 'model' setting selects
     the model file, the 'names' setting the class names.
 
+    The following settings tune the detection (see the /tasks/run endpoint):
+    - conf: The confidence threshold for detections (default 0.25).
+    - iou: The non-maximum-suppression IoU threshold (default 0.45).
+    - maskConf: The confidence threshold for mask pixels, values below are cut
+      off when the polygon is traced (default 0.5).
+    - simplify: How much the polygon outline is simplified, as a fraction of
+      its perimeter (default 0.005; 0 disables simplification).
+
     The result is a JSON string of the detected shapes. Each shape is a dict
     with the keys 'bbox' (x1, y1, x2, y2), 'score', 'label' and 'polygon'
     (None if the model does not segment).
@@ -29,6 +37,8 @@ class ImageClient(Client):
         self.settings['names'] = names or defaultNames
         self.settings['conf'] = 0.25
         self.settings['iou'] = 0.45
+        self.settings['maskConf'] = 0.5
+        self.settings['simplify'] = 0.002
 
     @staticmethod
     def modelFolder():
@@ -173,7 +183,9 @@ class ImageClient(Client):
             mask_coeffs = mask_coeffs[keep]
 
         if has_masks:
-            polygons = self._polygons(outputs[1], mask_coeffs, scale, pad, shape, imgsz)
+            maskConf = self.settings.get('maskConf', 0.5)
+            simplify = self.settings.get('simplify', 0.005)
+            polygons = self._polygons(outputs[1], mask_coeffs, scale, pad, shape, imgsz, xyxy, maskConf, simplify)
         else:
             polygons = [None] * len(confs)
 
@@ -209,10 +221,19 @@ class ImageClient(Client):
         return np.array(keep, dtype=int)
 
     @staticmethod
-    def _polygons(prototypes, mask_coeffs, scale, pad, shape, imgsz):
+    def _polygons(prototypes, mask_coeffs, scale, pad, shape, imgsz, boxes, maskConf=0.5, simplify=0.005):
         """
         Decode the segmentation masks and extract their polygons.
 
+        The mask is decoded at the prototype resolution, upsampled to the
+        original image and cropped to the detection bounding box, so the
+        polygon stays within the box. The outline is then simplified, so it
+        has a small number of points instead of a pixel-by-pixel trace.
+
+        :param boxes: The detection boxes (x1, y1, x2, y2) in image coordinates.
+        :param maskConf: The mask pixel threshold; pixels below it are excluded.
+        :param simplify: The outline simplification factor, as a fraction of the
+            contour perimeter (0 disables simplification).
         :return: A list with one polygon (a list of [x, y] points) per detection.
         """
         import cv2
@@ -230,15 +251,34 @@ class ImageClient(Client):
         top, left = int(round(dh)), int(round(dw))
 
         polygons = []
-        for mask in masks:
+        for mask, box in zip(masks, boxes):
             mask = cv2.resize(mask, (imgsz, imgsz))
             cropped = mask[top:top + new_h, left:left + new_w]
             cropped = cv2.resize(cropped, (w, h))
-            binary = (cropped > 0.5).astype(np.uint8)
-            contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            if contours:
-                contour = max(contours, key=cv2.contourArea)
-                polygons.append(contour.reshape(-1, 2).astype(float).tolist())
-            else:
+            binary = (cropped > maskConf).astype(np.uint8)
+
+            # Restrict the mask to the detection box (with a small margin), so
+            # scattered mask noise outside the box cannot enlarge the polygon.
+            margin = 2
+            x1 = max(0, int(round(box[0])) - margin)
+            y1 = max(0, int(round(box[1])) - margin)
+            x2 = min(w, int(round(box[2])) + margin)
+            y2 = min(h, int(round(box[3])) + margin)
+            roi = binary[y1:y2, x1:x2]
+
+            contours, _ = cv2.findContours(roi, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if not contours:
                 polygons.append(None)
+                continue
+
+            contour = max(contours, key=cv2.contourArea)
+
+            # Simplify the outline and shift the points back to image coordinates.
+            epsilon = simplify * cv2.arcLength(contour, True)
+            approx = cv2.approxPolyDP(contour, epsilon, True)
+            points = approx.reshape(-1, 2).astype(float)
+            points[:, 0] += x1
+            points[:, 1] += y1
+            polygons.append(points.tolist())
+
         return polygons
