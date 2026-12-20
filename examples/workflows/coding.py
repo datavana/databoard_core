@@ -56,4 +56,4 @@ codings = wf.csvToCsv(
 
 #%% You see the <anno> tags?
 
-codings['llm_result']
+codings['db_result']

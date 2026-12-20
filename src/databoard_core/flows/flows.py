@@ -52,11 +52,11 @@ class BaseWorkflow:
         """
         Instantiate a LLM client.
 
-        By default, a UniGptClient() is created.
+        By default, a LlmClient() is created.
         You can provide an alternative client in the 'client' key of the settings.
 
         Settings:
-        - client: An alternative client derived from LLmClient()
+        - client: An alternative client derived from Client()
 
         :param settings:
         :return: A LLM client
@@ -65,7 +65,7 @@ class BaseWorkflow:
             self.client = settings.get('client', None)
 
         if self.client is None:
-            self.client = llm.UniGptClient()
+            self.client = llm.LlmClient()
 
         self.client.setServer(
             utils.extract_value(settings, 'server.url', os.getenv('DATABOARD_GPT_SERVER')),
@@ -181,9 +181,9 @@ class BaseWorkflow:
         :return:
         """
 
-        self.outputColumn = settings.get('outputCol', 'llm_result')
-        self.statusColumn = settings.get('statusCol', 'llm_status')
-        self.tokensColumn = settings.get('tokensCol', 'llm_tokens')
+        self.outputColumn = settings.get('outputCol', 'db_result')
+        self.statusColumn = settings.get('statusCol', 'db_status')
+        self.tokensColumn = settings.get('tokensCol', 'db_tokens')
 
         return settings
 
@@ -210,7 +210,7 @@ class BaseWorkflow:
             for catIndex, catRow in self.rules_df.iterrows():
                 category = catRow['category'].strip()
                 columnName = category.lower().replace(' ', '_').replace('.', '-')
-                columnName = f'llm_result_{columnName}'
+                columnName = f'db_result_{columnName}'
 
                 if columnName not in cases.columns:
                     cases[columnName] = None
@@ -233,23 +233,23 @@ class BaseWorkflow:
         """
         Process the data
 
-        Adds the column 'llm_result' with the coding result.
-        Errors will be logged in the column 'llm_status'.
+        Adds the column 'db_result' with the coding result.
+        Errors will be logged in the column 'db_status'.
 
         The prompt file content may contain the placeholders {{text}} and {{rules}}.
         The {{text}} placeholder is replaced with the input data.
-        The {{rules}} placeholder is replaced with the result of load_rules().
+        The {{rules}} placeholder is replaced with the result of loadRules().
 
         Optional settings:
         - inputCol Name of the column in the input data containing the text to process. Defaults to 'text'.
                    Either set inputCol or fileCol to a string value and the other to None.
         - fileCol Name of the column in the input data containing a file name to load. Defaults to None.
                   Either set inputCol or fileCol to a string value and the other to None.
-        - outputCol Name of the column to store the result. Defaults to 'llm_result'.
+        - outputCol Name of the column to store the result. Defaults to 'db_result'.
         - outputFolder Name of the folder where the result text should be stored or None.
                        If None, no files will be generated.
                        Defaults to None.
-        - statusCol Name of the column to log errors. Defaults to 'llm_status'.
+        - statusCol Name of the column to log errors. Defaults to 'db_status'.
         - promptFolder Folder that contains the prompt files. Defaults to 'prompts/default'.
                        Set to False if you provide the prompts as text
                        in the systemPrompt and userPrompt parameters.
@@ -273,7 +273,7 @@ class BaseWorkflow:
                       By default, provide input text in the 'text' column, see the inputCol setting.
         :param output: Path to the output csv file. Set to None for not writing the result to a table (csv, Excel) file.
         :param settings
-        :return: A pandas data frame with the new columns 'llm_result' and 'llm_status'
+        :return: A pandas data frame with the new columns 'db_result' and 'db_status'
         """
 
         # Init settings
@@ -312,8 +312,8 @@ class BaseWorkflow:
             raise ValueError("Unsupported input format")
 
         # Init client
-        myLlmClient = self.getClient(settings)
-        modelKey = myLlmClient.getCacheKey()
+        myClient = self.getClient(settings)
+        modelKey = myClient.getCacheKey()
         totalCount = 0
 
         for index, row in tqdm(cases.iterrows(), total=len(cases), desc="Processing cases"):
@@ -344,7 +344,7 @@ class BaseWorkflow:
                     self.writeToCache(cacheKey, 'user.txt', userPrompt)
 
                     # Query the LLM
-                    answer = myLlmClient.answer(userPrompt, systemPrompt)
+                    answer = myClient.answer({'user': userPrompt, 'system': systemPrompt})
 
                     if answer['status'] is not None:
                         self.log(answer)
@@ -407,7 +407,7 @@ class BaseWorkflow:
 
         :param input: A list of input texts
         :param settings
-        :return: A pandas data frame with the columns 'text', 'llm_result' and 'llm_status'
+        :return: A pandas data frame with the columns 'text', 'db_result' and 'db_status'
         """
         input = [input] if isinstance(input, str) else input
         input = pd.DataFrame({'text': input})
@@ -424,7 +424,7 @@ class BaseWorkflow:
                       By default, provide input text in the 'text' column, see the inputCol setting.
         :param output_file: Path to the output csv file.
         :param settings
-        :return: A pandas data frame with the new columns 'llm_result' and 'llm_status'
+        :return: A pandas data frame with the new columns 'db_result' and 'db_status'
         """
         return self.processData(input_file, output_file, settings)
 
@@ -439,7 +439,7 @@ class BaseWorkflow:
         :param input_file: Input csv file path.
         :param output_folder: Output folder path.
         :param settings: Settings passed to the processData() method.
-        :return: A pandas data frame with the new columns 'llm_result' and 'llm_status'
+        :return: A pandas data frame with the new columns 'db_result' and 'db_status'
         """
 
         settings['outputFolder'] = output_folder

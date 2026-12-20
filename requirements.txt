@@ -1,5 +1,8 @@
-pandas
-numpy
+pandas==2.0.0
+numpy==1.26.4
 openai
 python-dotenv
 openpyxl
+DHParser>=1.8.2,<1.9
+onnxruntime
+opencv-python-headless==4.10.0.84

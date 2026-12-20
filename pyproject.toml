@@ -2,7 +2,12 @@
 name = "databoard-core"
 version = "0.1.0"
 description = "Core logic for the Databoard service"
-dependencies = []
+dependencies = [
+    "numpy==1.26.4",
+    "DHParser>=1.8.2,<1.9",
+    "onnxruntime",
+    "opencv-python-headless==4.10.0.84",
+]
 
 [build-system]
 requires = ["setuptools"]
@@ -12,4 +17,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-databoard_core = ["resources/prompts/*.txt"]
+databoard_core = ["resources/prompts/*.txt", "resources/parser/*/*.ebnf", "resources/parser/*/*.ini", "resources/parser/*/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
