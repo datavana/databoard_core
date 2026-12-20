@@ -28,6 +28,11 @@ class ImageClient(Client):
     with the keys 'bbox' (x1, y1, x2, y2), 'score', 'label' and 'polygon'
     (None if the model does not segment).
     """
+
+    # Cache the ONNX sessions per model path, so the model is loaded and
+    # graph-optimized only once per worker process, not per image.
+    _sessions = {}
+
     def __init__(self, model=None, names=None):
         super().__init__()
 
@@ -84,10 +89,17 @@ class ImageClient(Client):
         return Path(self.settings['modelFolder']) / f'{model}.onnx'
 
     def getClient(self):
-        if self.client is None:
+        path = str(self.modelPath())
+        session = ImageClient._sessions.get(path)
+        if session is None:
             import onnxruntime as ort  # imported lazily: optional dependency
-            self.client = ort.InferenceSession(str(self.modelPath()), providers=['CPUExecutionProvider'])
-        return self.client
+            options = ort.SessionOptions()
+            threads = os.getenv('DATABOARD_ONNX_THREADS')
+            if threads:
+                options.intra_op_num_threads = int(threads)
+            session = ort.InferenceSession(path, sess_options=options, providers=['CPUExecutionProvider'])
+            ImageClient._sessions[path] = session
+        return session
 
     def answer(self, prompt):
         """

@@ -1,6 +1,9 @@
+import logging
 import os
 import hashlib
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 def download_url(url, max_bytes=10 * 1024 * 1024, timeout=5):
@@ -29,9 +32,11 @@ def download_url(url, max_bytes=10 * 1024 * 1024, timeout=5):
                 data.extend(chunk)
                 if len(data) > max_bytes:
                     raise ValueError(f"Download from '{url}' exceeds {max_bytes} bytes")
-    except ValueError:
+    except ValueError as error:
+        logger.warning("Image download failed: %s", error)
         raise
     except Exception as error:
+        logger.warning("Image download failed for '%s': %s", url, error)
         raise ValueError(f"Cannot download '{url}': {error}") from error
     return bytes(data)
 
