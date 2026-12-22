@@ -17,12 +17,12 @@ class ImageClient(Client):
     The following settings tune the detection (see the /tasks/run endpoint):
     - conf: The confidence threshold for detections (default 0.25).
     - iou: The non-maximum-suppression IoU threshold (default 0.45).
-    - maskConf: The confidence threshold for mask pixels, values below are cut
-      off when the polygon is traced (default 0.5).
+    - maskconf: The confidence threshold for mask pixels, values below are cut
+      off when the polygon is traced (default 0.7).
     - simplify: How much the polygon outline is simplified, as a fraction of
       its perimeter (default 0.005; 0 disables simplification).
     - rectify: How strongly to straighten the short ends of line polygons
-      (default 1.0; 0 disables rectification).
+      (default 0.5; 0 disables rectification).
 
     The result is a JSON string of the detected shapes. Each shape is a dict
     with the keys 'bbox' (x1, y1, x2, y2), 'score', 'label' and 'polygon'
@@ -44,9 +44,9 @@ class ImageClient(Client):
         self.settings['names'] = names or defaultNames
         self.settings['conf'] = 0.25
         self.settings['iou'] = 0.45
-        self.settings['maskConf'] = 0.7
-        self.settings['simplify'] = 0.01
-        self.settings['rectify'] = 1.0
+        self.settings['maskconf'] = 0.7
+        self.settings['simplify'] = 0.005
+        self.settings['rectify'] = 0.5
 
     @staticmethod
     def modelFolder():
@@ -247,9 +247,9 @@ class ImageClient(Client):
             mask_coeffs = mask_coeffs[keep]
 
         if has_masks:
-            maskConf = self.settings.get('maskConf', 0.5)
+            maskconf = self.settings.get('maskconf', 0.5)
             simplify = self.settings.get('simplify', 0.005)
-            polygons = self._polygons(outputs[1], mask_coeffs, scale, pad, shape, imgsz, xyxy, maskConf, simplify)
+            polygons = self._polygons(outputs[1], mask_coeffs, scale, pad, shape, imgsz, xyxy, maskconf, simplify)
         else:
             polygons = [None] * len(confs)
 
@@ -360,7 +360,7 @@ class ImageClient(Client):
         return np.array(keep, dtype=int)
 
     @staticmethod
-    def _polygons(prototypes, mask_coeffs, scale, pad, shape, imgsz, boxes, maskConf=0.5, simplify=0.005):
+    def _polygons(prototypes, mask_coeffs, scale, pad, shape, imgsz, boxes, maskconf=0.5, simplify=0.005):
         """
         Decode the segmentation masks and extract their polygons.
 
@@ -370,7 +370,7 @@ class ImageClient(Client):
         has a small number of points instead of a pixel-by-pixel trace.
 
         :param boxes: The detection boxes (x1, y1, x2, y2) in image coordinates.
-        :param maskConf: The mask pixel threshold; pixels below it are excluded.
+        :param maskconf: The mask pixel threshold; pixels below it are excluded.
         :param simplify: The outline simplification factor, as a fraction of the
             contour perimeter (0 disables simplification).
         :return: A list with one polygon (a list of [x, y] points) per detection.
@@ -394,7 +394,7 @@ class ImageClient(Client):
             mask = cv2.resize(mask, (imgsz, imgsz))
             cropped = mask[top:top + new_h, left:left + new_w]
             cropped = cv2.resize(cropped, (w, h))
-            binary = (cropped > maskConf).astype(np.uint8)
+            binary = (cropped > maskconf).astype(np.uint8)
 
             # Restrict the mask to the detection box (with a small margin), so
             # scattered mask noise outside the box cannot enlarge the polygon.

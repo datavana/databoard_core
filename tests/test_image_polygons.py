@@ -13,13 +13,13 @@ def _proto_with_square(mh, mw, y1, x1, y2, x2):
     return proto
 
 
-def _polygon(proto, box=(20.0, 20.0, 60.0, 60.0), coeff=10.0, maskConf=0.5, simplify=0.005):
+def _polygon(proto, box=(20.0, 20.0, 60.0, 60.0), coeff=10.0, maskconf=0.5, simplify=0.005):
     imgsz = 80
     coeffs = np.array([[coeff] + [0.0] * 31], dtype=np.float32)
     shape = (imgsz, imgsz)  # h, w, no letterboxing
     boxes = np.array([box])
     # _polygons expects the raw model output with a batch dimension.
-    return ImageClient._polygons(proto[None], coeffs, 1.0, (0.0, 0.0), shape, imgsz, boxes, maskConf, simplify)[0]
+    return ImageClient._polygons(proto[None], coeffs, 1.0, (0.0, 0.0), shape, imgsz, boxes, maskconf, simplify)[0]
 
 
 # The polygon is simplified to a few points instead of a pixel-by-pixel trace.
@@ -57,15 +57,15 @@ def test_simplify_controls_the_number_of_points():
     assert len(fine) > len(coarse)
 
 
-# A higher maskConf threshold cuts off lower-confidence pixels, so the square
+# A higher maskconf threshold cuts off lower-confidence pixels, so the square
 # disappears once the threshold exceeds its confidence.
-def test_maskConf_controls_the_mask_extent():
+def test_maskconf_controls_the_mask_extent():
     proto = _proto_with_square(20, 20, 5, 5, 15, 15)
     # A weak signal: sigmoid(1) = 0.73 inside, sigmoid(-1) = 0.27 outside.
     coeff = 1.0
 
-    polygon = _polygon(proto, coeff=coeff, maskConf=0.5)
+    polygon = _polygon(proto, coeff=coeff, maskconf=0.5)
     assert polygon is not None
 
-    polygon = _polygon(proto, coeff=coeff, maskConf=0.8)
+    polygon = _polygon(proto, coeff=coeff, maskconf=0.8)
     assert polygon is None
